@@ -1,0 +1,55 @@
+{
+  "name": "network-watch",
+  "version": "1.0.0",
+  "description": "Local network diagnostic and outage history monitor",
+  "author": {
+    "name": "Stuart Goggin",
+    "email": "support@networkwatch.local"
+  },
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "desktop": "electron .",
+    "pack": "electron-builder --dir",
+    "dist:win": "set CSC_IDENTITY_AUTO_DISCOVERY=false&& electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.networkwatch.app",
+    "productName": "Network Watch",
+    "copyright": "Copyright (c) 2026 Stuart Goggin",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "public/**/*",
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "license": "MIT"
+}

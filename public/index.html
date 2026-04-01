@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Network Watch</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --panel: #ffffff;
+        --text: #10223d;
+        --muted: #667693;
+        --good: #0e9f6e;
+        --warn: #d97706;
+        --bad: #dc2626;
+        --line: #d4deec;
+        --accent: #0f5fcf;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 10% 0%, #dce9ff 0%, transparent 40%),
+          radial-gradient(circle at 90% 20%, #d9fff3 0%, transparent 32%),
+          var(--bg);
+      }
+
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 30px;
+      }
+
+      .sub {
+        color: var(--muted);
+        margin-bottom: 16px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 12px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px;
+      }
+
+      .label {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .value {
+        margin-top: 8px;
+        font-size: 26px;
+        font-weight: 700;
+      }
+
+      .badge {
+        display: inline-block;
+        border-radius: 999px;
+        color: #fff;
+        font-size: 12px;
+        padding: 5px 10px;
+        text-transform: uppercase;
+      }
+
+      .online {
+        background: var(--good);
+      }
+
+      .degraded {
+        background: var(--warn);
+      }
+
+      .offline {
+        background: var(--bad);
+      }
+
+      .table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      .table th,
+      .table td {
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        padding: 10px 8px;
+        font-size: 13px;
+      }
+
+      .table th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 20px 0 8px;
+      }
+
+      select {
+        border: 1px solid var(--line);
+        background: #fff;
+        border-radius: 8px;
+        padding: 7px 10px;
+      }
+
+      .small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .throughput-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .kpi {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px;
+        background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
+      }
+
+      .kpi .kpi-value {
+        margin-top: 4px;
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .chart-shell {
+        margin-top: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: linear-gradient(180deg, #f7fbff 0%, #ffffff 100%);
+        overflow: hidden;
+      }
+
+      #throughputSvg {
+        width: 100%;
+        height: 280px;
+        display: block;
+        cursor: crosshair;
+      }
+
+      .chart-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 10px 12px;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .legend-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 6px;
+      }
+
+      #chartHint {
+        margin-top: 6px;
+      }
+
+      @media (max-width: 600px) {
+        .value {
+          font-size: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Network Watch</h1>
+      <div class="sub">Continuous local monitoring for outages and connectivity diagnostics.</div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="label">Current State</div>
+          <div class="value" id="state">-</div>
+          <div class="small" id="reason">-</div>
+        </div>
+        <div class="card">
+          <div class="label">Uptime (Selected Window)</div>
+          <div class="value" id="uptime">-</div>
+          <div class="small">Online + degraded samples</div>
+        </div>
+        <div class="card">
+          <div class="label">Outages</div>
+          <div class="value" id="outages">-</div>
+          <div class="small">Completed outages in window</div>
+        </div>
+        <div class="card">
+          <div class="label">Samples</div>
+          <div class="value" id="samples">-</div>
+          <div class="small">Probe snapshots in window</div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>Live Throughput</h2>
+        <label>
+          <span class="small">Series:</span>
+          <select id="throughputMetric">
+            <option value="total" selected>Total</option>
+            <option value="rx">Download (RX)</option>
+            <option value="tx">Upload (TX)</option>
+          </select>
+        </label>
+      </div>
+      <div class="card">
+        <div class="throughput-grid">
+          <div class="kpi">
+            <div class="small">Latest Throughput</div>
+            <div class="kpi-value" id="latestThroughput">-</div>
+          </div>
+          <div class="kpi">
+            <div class="small">Average Throughput</div>
+            <div class="kpi-value" id="avgThroughput">-</div>
+          </div>
+          <div class="kpi">
+            <div class="small">Peak Throughput</div>
+            <div class="kpi-value" id="peakThroughput">-</div>
+          </div>
+          <div class="kpi">
+            <div class="small">Throughput Samples</div>
+            <div class="kpi-value" id="throughputSamples">-</div>
+          </div>
+        </div>
+        <div class="chart-shell">
+          <svg id="throughputSvg" viewBox="0 0 1000 280" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="areaGrad" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#0f5fcf" stop-opacity="0.4"></stop>
+                <stop offset="100%" stop-color="#0f5fcf" stop-opacity="0.04"></stop>
+              </linearGradient>
+            </defs>
+            <path id="throughputArea" fill="url(#areaGrad)" stroke="none"></path>
+            <path id="throughputLine" fill="none" stroke="#0f5fcf" stroke-width="2.6"></path>
+            <path id="throughputLine2" fill="none" stroke="#16a34a" stroke-width="1.8" stroke-opacity="0.8"></path>
+            <line id="cursorLine" x1="0" x2="0" y1="0" y2="280" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 4" visibility="hidden"></line>
+            <circle id="cursorDot" cx="0" cy="0" r="4.5" fill="#0f5fcf" visibility="hidden"></circle>
+            <circle id="cursorDot2" cx="0" cy="0" r="3.5" fill="#16a34a" visibility="hidden"></circle>
+          </svg>
+          <div class="chart-legend">
+            <span><span class="legend-dot" style="background:#0f5fcf"></span>Selected Series</span>
+            <span><span class="legend-dot" style="background:#16a34a"></span>Total Throughput (overlay)</span>
+            <span id="chartTooltip">Hover the graph to inspect each sample.</span>
+          </div>
+        </div>
+        <div class="small" id="chartHint">Graph updates every 15 seconds with each connectivity sample.</div>
+      </div>
+
+      <div class="section-head">
+        <h2>Outage History</h2>
+        <label>
+          <span class="small">Time window:</span>
+          <select id="hours">
+            <option value="6">6h</option>
+            <option value="24" selected>24h</option>
+            <option value="72">72h</option>
+            <option value="168">7d</option>
+            <option value="336">14d</option>
+          </select>
+        </label>
+      </div>
+      <div class="card">
+        <table class="table" id="outageTable">
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Ended</th>
+              <th>Duration</th>
+              <th>Start Reason</th>
+              <th>Recovered To</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="section-head">
+        <h2>Recent Diagnostics</h2>
+      </div>
+      <div class="card">
+        <table class="table" id="samplesTable">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>State</th>
+              <th>Reason</th>
+              <th>DNS</th>
+              <th>TCP</th>
+              <th>HTTP</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
