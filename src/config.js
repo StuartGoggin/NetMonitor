@@ -14,6 +14,8 @@ const config = {
   dataDir: dataRoot,
   sampleFile: path.resolve(dataRoot, "samples.jsonl"),
   outageFile: path.resolve(dataRoot, "outages.jsonl"),
+  pingTargetsFile: path.resolve(dataRoot, "ping-targets.json"),
+  defaultPingTargets: ["10.1.1.1", "10.1.1.101", "8.8.8.8"],
   checks: {
     dnsHost: process.env.DNS_HOST || "google.com",
     tcpHost: process.env.TCP_HOST || "1.1.1.1",

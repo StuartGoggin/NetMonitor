@@ -125,6 +125,30 @@
         padding: 7px 10px;
       }
 
+      input,
+      button {
+        border: 1px solid var(--line);
+        background: #fff;
+        border-radius: 8px;
+        padding: 7px 10px;
+        color: var(--text);
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #f3f7ff;
+      }
+
+      .inline-form {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
       .small {
         color: var(--muted);
         font-size: 12px;
@@ -183,8 +207,38 @@
         margin-right: 6px;
       }
 
+      .legend-no-response {
+        width: 0;
+        height: 0;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 10px solid #ef4444;
+        border-radius: 0;
+      }
+
+      .trace-toggle {
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      #traceToggleItems {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
       #chartHint {
         margin-top: 6px;
+      }
+
+      .mt-8 {
+        margin-top: 8px;
+      }
+
+      .mt-10 {
+        margin-top: 10px;
       }
 
       @media (max-width: 600px) {
@@ -263,13 +317,16 @@
             <path id="throughputArea" fill="url(#areaGrad)" stroke="none"></path>
             <path id="throughputLine" fill="none" stroke="#0f5fcf" stroke-width="2.6"></path>
             <path id="throughputLine2" fill="none" stroke="#16a34a" stroke-width="1.8" stroke-opacity="0.8"></path>
+            <g id="baselineGroup"></g>
+            <g id="pingTraceGroup"></g>
+            <g id="pingFlagGroup"></g>
             <line id="cursorLine" x1="0" x2="0" y1="0" y2="280" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 4" visibility="hidden"></line>
             <circle id="cursorDot" cx="0" cy="0" r="4.5" fill="#0f5fcf" visibility="hidden"></circle>
             <circle id="cursorDot2" cx="0" cy="0" r="3.5" fill="#16a34a" visibility="hidden"></circle>
           </svg>
           <div class="chart-legend">
-            <span><span class="legend-dot" style="background:#0f5fcf"></span>Selected Series</span>
-            <span><span class="legend-dot" style="background:#16a34a"></span>Total Throughput (overlay)</span>
+            <span><span class="legend-dot legend-no-response"></span>No response flag</span>
+            <span id="traceToggleItems"></span>
             <span id="chartTooltip">Hover the graph to inspect each sample.</span>
           </div>
         </div>
@@ -298,6 +355,42 @@
               <th>Duration</th>
               <th>Start Reason</th>
               <th>Recovered To</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="section-head">
+        <h2>Ping Targets</h2>
+      </div>
+      <div class="card">
+        <div class="inline-form">
+          <input id="pingIpInput" type="text" placeholder="Add IPv4 address (e.g. 192.168.1.1)" />
+          <button id="addPingBtn" type="button">Add IP</button>
+        </div>
+        <div class="small mt-8">Configured IPs are saved and reused after restart.</div>
+        <table class="table mt-10" id="pingTargetsTable">
+          <thead>
+            <tr>
+              <th>IP Address</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="section-head">
+        <h2>Latest Ping Responses</h2>
+      </div>
+      <div class="card">
+        <table class="table" id="pingResultsTable">
+          <thead>
+            <tr>
+              <th>IP Address</th>
+              <th>Status</th>
+              <th>Round Trip</th>
             </tr>
           </thead>
           <tbody></tbody>

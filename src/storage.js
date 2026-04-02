@@ -45,9 +45,32 @@ function pruneJsonl(filePath, keepPredicate) {
   fs.writeFileSync(filePath, next ? `${next}\n` : "", "utf8");
 }
 
+function readJsonFile(filePath, fallbackValue) {
+  if (!fs.existsSync(filePath)) {
+    return fallbackValue;
+  }
+
+  try {
+    const text = fs.readFileSync(filePath, "utf8").trim();
+    if (!text) {
+      return fallbackValue;
+    }
+    return JSON.parse(text);
+  } catch {
+    return fallbackValue;
+  }
+}
+
+function writeJsonFile(filePath, payload) {
+  ensureFile(filePath);
+  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+}
+
 module.exports = {
   appendJsonl,
   ensureFile,
   pruneJsonl,
-  readJsonl
+  readJsonFile,
+  readJsonl,
+  writeJsonFile
 };

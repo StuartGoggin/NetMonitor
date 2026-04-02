@@ -42,8 +42,36 @@ function parseHours(urlObj) {
   return hours;
 }
 
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 1024 * 1024) {
+        reject(new Error("Request body too large"));
+      }
+    });
+
+    req.on("end", () => {
+      if (!body.trim()) {
+        resolve({});
+        return;
+      }
+
+      try {
+        resolve(JSON.parse(body));
+      } catch {
+        reject(new Error("Invalid JSON payload"));
+      }
+    });
+
+    req.on("error", reject);
+  });
+}
+
 function createRequestHandler(monitor, publicDir) {
-  return (req, res) => {
+  return async (req, res) => {
     const urlObj = new URL(req.url, `http://${req.headers.host}`);
 
     if (urlObj.pathname === "/api/status") {
@@ -60,6 +88,38 @@ function createRequestHandler(monitor, publicDir) {
     if (urlObj.pathname === "/api/stats") {
       const hours = parseHours(urlObj);
       sendJson(res, 200, monitor.getStats(hours));
+      return;
+    }
+
+    if (urlObj.pathname === "/api/ping-targets") {
+      try {
+        if (req.method === "GET") {
+          sendJson(res, 200, monitor.getPingTargets());
+          return;
+        }
+
+        if (req.method === "PUT") {
+          const payload = await readJsonBody(req);
+          sendJson(res, 200, monitor.setPingTargets(payload.targets));
+          return;
+        }
+
+        if (req.method === "POST") {
+          const payload = await readJsonBody(req);
+          sendJson(res, 201, monitor.addPingTarget(payload.ip));
+          return;
+        }
+
+        if (req.method === "DELETE") {
+          const ip = urlObj.searchParams.get("ip") || "";
+          sendJson(res, 200, monitor.removePingTarget(ip));
+          return;
+        }
+
+        sendJson(res, 405, { error: "Method not allowed" });
+      } catch (err) {
+        sendJson(res, 400, { error: err && err.message ? err.message : "Bad request" });
+      }
       return;
     }
 

@@ -4,8 +4,9 @@ const dns = require("dns").promises;
 const net = require("net");
 const http = require("http");
 const https = require("https");
+const { execFile } = require("child_process");
 
-const { appendJsonl, ensureFile, pruneJsonl, readJsonl } = require("./storage");
+const { appendJsonl, ensureFile, pruneJsonl, readJsonFile, readJsonl, writeJsonFile } = require("./storage");
 const { collectAdapterBytes, rateFromDelta } = require("./throughput");
 
 function timed(label, fn) {
@@ -113,6 +114,85 @@ function diagnose(probes) {
   return { state: "degraded", reason: "partial_connectivity_failure" };
 }
 
+function isValidIpv4(ip) {
+  if (typeof ip !== "string") return false;
+  const trimmed = ip.trim();
+  const parts = trimmed.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
+}
+
+function sanitizePingTargets(targets) {
+  if (!Array.isArray(targets)) {
+    return [];
+  }
+
+  const dedup = new Set();
+  for (const raw of targets) {
+    const ip = typeof raw === "string" ? raw.trim() : "";
+    if (isValidIpv4(ip)) {
+      dedup.add(ip);
+    }
+  }
+  return Array.from(dedup);
+}
+
+function loadPingTargets(config) {
+  const stored = readJsonFile(config.pingTargetsFile, null);
+  const fromFile = stored && Array.isArray(stored.targets) ? sanitizePingTargets(stored.targets) : [];
+  if (fromFile.length) {
+    return fromFile;
+  }
+
+  const defaults = sanitizePingTargets(config.defaultPingTargets || []);
+  writeJsonFile(config.pingTargetsFile, { targets: defaults });
+  return defaults;
+}
+
+function parsePingLatencyMs(text) {
+  const match = String(text || "").match(/(?:time|tempo)[=<]?\s*(\d+(?:\.\d+)?)\s*ms/i);
+  if (!match) {
+    return null;
+  }
+  const val = Number(match[1]);
+  return Number.isFinite(val) ? val : null;
+}
+
+function pingHost(ip, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const platform = process.platform;
+    const args =
+      platform === "win32"
+        ? ["-n", "1", "-w", String(Math.max(1000, timeoutMs)), ip]
+        : ["-c", "1", "-W", String(Math.max(1, Math.ceil(timeoutMs / 1000))), ip];
+
+    execFile("ping", args, { timeout: timeoutMs + 1000 }, (err, stdout, stderr) => {
+      const out = `${stdout || ""}\n${stderr || ""}`;
+      if (err) {
+        reject(new Error(out.trim() || "Ping failed"));
+        return;
+      }
+      resolve({
+        latencyMs: parsePingLatencyMs(out)
+      });
+    });
+  });
+}
+
+function pingProbe(ip, timeoutMs) {
+  return timed(`ping:${ip}`, () => pingHost(ip, timeoutMs)).then((result) => {
+    const actualLatency = result.ok && result.value && Number.isFinite(result.value.latencyMs)
+      ? result.value.latencyMs
+      : result.latencyMs;
+    return {
+      ip,
+      ok: result.ok,
+      latencyMs: result.ok ? actualLatency : null,
+      error: result.ok ? null : result.error
+    };
+  });
+}
+
 class NetworkMonitor {
   constructor(config) {
     this.config = config;
@@ -127,10 +207,12 @@ class NetworkMonitor {
 
     ensureFile(config.sampleFile);
     ensureFile(config.outageFile);
+    ensureFile(config.pingTargetsFile);
     this.outages = readJsonl(config.outageFile);
     this.samples = readJsonl(config.sampleFile).slice(-2000);
     this.outageCounter = this.outages.length;
     this.lastBytesSnapshot = null;
+    this.pingTargets = loadPingTargets(config);
   }
 
   async runCheck() {
@@ -143,6 +225,8 @@ class NetworkMonitor {
       timed("http", () => httpProbe(checks.httpUrl, checks.timeoutMs)),
       timed("throughput", () => collectAdapterBytes())
     ]);
+
+    const pingResults = await Promise.all(this.pingTargets.map((ip) => pingProbe(ip, checks.timeoutMs)));
 
     const probes = {
       dns: dnsResult,
@@ -170,6 +254,7 @@ class NetworkMonitor {
       state: diagnosis.state,
       reason: diagnosis.reason,
       probes,
+      pings: pingResults,
       throughput: throughput || null
     };
 
@@ -257,8 +342,36 @@ class NetworkMonitor {
     return {
       ...this.current,
       monitorIntervalMs: this.config.monitorIntervalMs,
+      pingTargets: this.pingTargets,
       checks: this.config.checks
     };
+  }
+
+  getPingTargets() {
+    return {
+      targets: this.pingTargets
+    };
+  }
+
+  setPingTargets(targets) {
+    const cleaned = sanitizePingTargets(targets);
+    this.pingTargets = cleaned;
+    writeJsonFile(this.config.pingTargetsFile, { targets: cleaned });
+    return this.getPingTargets();
+  }
+
+  addPingTarget(ip) {
+    if (!isValidIpv4(ip)) {
+      throw new Error("Invalid IPv4 address");
+    }
+    const next = Array.from(new Set([...this.pingTargets, ip.trim()]));
+    return this.setPingTargets(next);
+  }
+
+  removePingTarget(ip) {
+    const trimmed = String(ip || "").trim();
+    const next = this.pingTargets.filter((target) => target !== trimmed);
+    return this.setPingTargets(next);
   }
 
   getHistory(hours = 24) {
